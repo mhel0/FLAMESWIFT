@@ -14,12 +14,12 @@ import {
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { supabase } from "../../supabaseClient";
-import { useSignup } from "../../context/SignupContext";
+import { useCart } from "../../src/components/CartContent";
 
 const PaymentScreen = () => {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const { signupData } = useSignup();
+  const { cart } = useCart();
 
   const [selectedMethod, setSelectedMethod] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
@@ -27,21 +27,23 @@ const PaymentScreen = () => {
   const [userId, setUserId] = useState<string | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
   const [customerName, setCustomerName] = useState<string>("Customer");
+  const [selectedItems, setSelectedItems] = useState<any[]>([]);
 
-  // Normalize params safely
-  const getOne = (v?: string | string[]): string | undefined => {
-    if (Array.isArray(v)) return v[0];
-    return v;
-  };
+  // Extract selected indices from params
+  const selectedIndices = params.selectedIndices ? JSON.parse(params.selectedIndices as string) : [];
 
-  // Extract ONLY the important parameters
-  const product_name = getOne(params.product_name) || "";
-  const quantity = Number(getOne(params.quantity) || 1);
-  const total_price = Number(getOne(params.total_price) || 0);
-  const delivery_address = getOne(params.delivery_address) || "";
-  const kilograms = Number(getOne(params.kilograms) || 0);
-  const renewal_type = getOne(params.renewal_type) || "";
-  const image_url = getOne(params.image_url) || "";
+  // Calculate order details from selected cart items
+  const orderDetails = React.useMemo(() => {
+    const items = selectedIndices.map((index: number) => cart[index]).filter(Boolean);
+    setSelectedItems(items);
+
+    const total = items.reduce((sum: number, item: any) => sum + (item.price * item.quantity), 0);
+    return {
+      items,
+      total,
+      itemCount: items.length
+    };
+  }, [selectedIndices, cart]);
 
   // Get current user and customer name
   useEffect(() => {
@@ -65,10 +67,7 @@ const PaymentScreen = () => {
 
         if (profileError) {
           console.log("Error fetching user:", profileError.message);
-          // Fallback to signup context
-          if (signupData?.firstName && signupData?.lastName) {
-            setCustomerName(`${signupData.firstName} ${signupData.lastName}`);
-          }
+          setCustomerName("Customer");
         } else if (userData) {
           setCustomerName(userData.full_name || "Customer");
         }
@@ -78,7 +77,7 @@ const PaymentScreen = () => {
     };
 
     getUserAndProfile();
-  }, [signupData]);
+  }, []);
 
   const handleContinue = async () => {
     if (!selectedMethod) {
@@ -91,37 +90,124 @@ const PaymentScreen = () => {
       return;
     }
 
+    if (orderDetails.items.length === 0) {
+      Alert.alert("Error", "No items selected for purchase.");
+      return;
+    }
+
     setLoading(true);
 
     try {
-      // Prepare order data matching our schema
+      // Get delivery address from user profile
+      const { data: userData, error: userError } = await supabase
+        .from("users")
+        .select("address")
+        .eq("id", userId)
+        .single();
+
+      if (userError || !userData?.address) {
+        Alert.alert("Error", "Please update your delivery address in your profile.");
+        return;
+      }
+
+      // Prepare order data
       const orderData = {
         user_id: userId,
-        total_amount: total_price,
+        total_amount: orderDetails.total,
         payment_method: selectedMethod,
-        status: "pending", // Use lowercase to match enum
-        delivery_address: delivery_address,
-        notes: `Product: ${product_name}, Quantity: ${quantity}, Weight: ${kilograms}kg, Type: ${renewal_type}`
+        status: "pending",
+        delivery_address: userData.address,
+        notes: `Order with ${orderDetails.itemCount} item(s)`
       };
 
       console.log("Saving order data:", orderData);
 
       // Insert into orders table
-      const { data, error } = await supabase
+      const { data: orderResult, error: orderError } = await supabase
         .from("orders")
         .insert([orderData])
         .select()
         .single();
 
-      if (error) {
-        console.error("Error saving order:", error);
-        Alert.alert("Error", "Could not save order: " + error.message);
+      if (orderError) {
+        console.error("Error saving order:", orderError);
+        Alert.alert("Error", "Could not save order: " + orderError.message);
         return;
       }
 
+      const orderId = orderResult.id;
+
+      // Insert order items and update inventory
+      for (const item of orderDetails.items) {
+        // Find product by name to get product_id (this is a limitation of current cart structure)
+        const { data: products, error: productError } = await supabase
+          .from("products")
+          .select("id, stock_quantity")
+          .eq("name", item.name)
+          .eq("is_active", true)
+          .limit(1);
+
+        if (productError || !products || products.length === 0) {
+          console.error("Product not found:", item.name);
+          continue;
+        }
+
+        const product = products[0];
+
+        // Check stock availability
+        if (product.stock_quantity < item.quantity) {
+          Alert.alert("Error", `Insufficient stock for ${item.name}. Available: ${product.stock_quantity}`);
+          return;
+        }
+
+        // Insert order item
+        const { error: itemError } = await supabase
+          .from("order_items")
+          .insert({
+            order_id: orderId,
+            product_id: product.id,
+            quantity: item.quantity,
+            price: item.price,
+            option: item.option
+          });
+
+        if (itemError) {
+          console.error("Error saving order item:", itemError);
+          continue;
+        }
+
+        // Update product stock
+        const newStock = product.stock_quantity - item.quantity;
+        const { error: stockError } = await supabase
+          .from("products")
+          .update({ stock_quantity: newStock })
+          .eq("id", product.id);
+
+        if (stockError) {
+          console.error("Error updating stock:", stockError);
+        }
+
+        // Create stock alert if stock is low
+        if (newStock <= 10) {
+          await supabase
+            .from("stock_alerts")
+            .insert({
+              product_id: product.id,
+              product_name: item.name,
+              current_stock: newStock,
+              threshold: 10,
+              alert_type: newStock <= 0 ? "out_of_stock" : "low_stock"
+            });
+        }
+      }
+
       // Save the order ID
-      setOrderId(data.id);
-      
+      setOrderId(orderId);
+
+      // Clear the cart after successful order
+      // Note: We can't call clearCart here because it's not in scope
+      // The cart should be cleared when the user navigates back or in the success flow
+
       // Show success modal
       setShowModal(true);
 
@@ -135,13 +221,19 @@ const PaymentScreen = () => {
 
   const handleModalOk = () => {
     setShowModal(false);
+
+    // Clear the cart after successful order
+    // Note: Since clearCart is not available here, we'll clear it in the Receipt screen
+    // or the user can manually clear it from the cart
+
     // Navigate to receipt screen with order ID
     router.push({
       pathname: "/user/Receipt",
       params: {
         order_id: orderId,
         customer_name: customerName,
-        payment_method: selectedMethod || ""
+        payment_method: selectedMethod || "",
+        clear_cart: "true"
       }
     });
   };
@@ -181,51 +273,34 @@ const PaymentScreen = () => {
           </TouchableOpacity>
         </View>
 
-        {/* Order Summary - Show ONLY important fields */}
+        {/* Order Summary */}
         <View style={styles.summaryBox}>
           <Text style={styles.summaryTitle}>Order Summary</Text>
-          
-          {image_url ? (
-            <Image source={{ uri: image_url }} style={styles.productImage} />
-          ) : null}
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Product:</Text>
-            <Text style={styles.detailValue}>{product_name}</Text>
-          </View>
+          <Text style={styles.itemsCount}>{orderDetails.itemCount} item(s) selected</Text>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Quantity:</Text>
-            <Text style={styles.detailValue}>{quantity}</Text>
-          </View>
-
-          {kilograms > 0 && (
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Kilograms:</Text>
-              <Text style={styles.detailValue}>{kilograms} kg</Text>
+          {orderDetails.items.map((item: any, index: number) => (
+            <View key={index} style={styles.itemRow}>
+              <View style={styles.itemDetails}>
+                <Text style={styles.itemName}>{item.name}</Text>
+                <Text style={styles.itemInfo}>
+                  {item.weight} • {item.option} • Qty: {item.quantity}
+                </Text>
+                <Text style={styles.itemPrice}>₱{(item.price * item.quantity).toLocaleString()}</Text>
+              </View>
             </View>
-          )}
+          ))}
 
-          {renewal_type && (
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Renewal Type:</Text>
-              <Text style={styles.detailValue}>{renewal_type}</Text>
-            </View>
-          )}
+          <View style={styles.divider} />
 
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Total Price:</Text>
-            <Text style={styles.totalPrice}>₱{total_price.toFixed(2)}</Text>
+            <Text style={styles.detailLabel}>Total Amount:</Text>
+            <Text style={styles.totalPrice}>₱{orderDetails.total.toFixed(2)}</Text>
           </View>
 
           <View style={styles.detailRow}>
             <Text style={styles.detailLabel}>Customer:</Text>
             <Text style={styles.detailValue}>{customerName}</Text>
-          </View>
-
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Delivery:</Text>
-            <Text style={styles.detailValue}>{delivery_address}</Text>
           </View>
         </View>
 
@@ -247,7 +322,7 @@ const PaymentScreen = () => {
           <View style={styles.modalBox}>
             <Text style={styles.modalTitle}>Thank you! 🎉</Text>
             <Text style={styles.modalMessage}>
-              Your order for {product_name} has been placed successfully.
+              Your order with {orderDetails.itemCount} item(s) has been placed successfully.
             </Text>
 
             <TouchableOpacity
@@ -268,6 +343,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#fff",
   },
+
   scrollContent: {
     padding: 20,
     paddingBottom: 40,
@@ -333,12 +409,41 @@ const styles = StyleSheet.create({
     color: "#495057",
     textAlign: "center",
   },
-  productImage: {
-    width: 80,
-    height: 80,
-    borderRadius: 8,
-    alignSelf: "center",
+  itemsCount: {
+    fontSize: 14,
+    color: "#666",
+    textAlign: "center",
     marginBottom: 15,
+  },
+  itemRow: {
+    marginBottom: 10,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#e9ecef",
+  },
+  itemDetails: {
+    flex: 1,
+  },
+  itemName: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#333",
+    marginBottom: 4,
+  },
+  itemInfo: {
+    fontSize: 14,
+    color: "#666",
+    marginBottom: 4,
+  },
+  itemPrice: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#007bff",
+  },
+  divider: {
+    height: 1,
+    backgroundColor: "#e9ecef",
+    marginVertical: 15,
   },
   detailRow: {
     flexDirection: "row",

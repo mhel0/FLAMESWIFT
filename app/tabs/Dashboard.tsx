@@ -1,19 +1,20 @@
+import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
+  Dimensions,
+  RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
-  View,
-  ScrollView,
-  ActivityIndicator,
-  RefreshControl,
   TouchableOpacity,
-  Dimensions
+  View
 } from 'react-native';
+import { BarChart, LineChart, PieChart } from 'react-native-chart-kit';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons, MaterialIcons, FontAwesome5 } from '@expo/vector-icons';
+import { RequireAdmin } from '../../src/components/AuthGuard';
 import { supabase } from '../../supabaseClient';
-import { useRouter } from 'expo-router';
-import { LineChart, BarChart, PieChart } from 'react-native-chart-kit';
-import { RequireAdmin } from '../Components/AuthGuard';
 
 interface DashboardStats {
   totalEarnings: number;
@@ -25,8 +26,8 @@ interface DashboardStats {
   lowStockItems: number;
   totalCustomers: number;
   activeChats: number;
-  monthlyData: Array<{ month: string; sales: number; orders: number }>;
-  orderStatusData: Array<{ name: string; count: number; color: string }>;
+  monthlyData: { month: string; sales: number; orders: number }[];
+  orderStatusData: { name: string; count: number; color: string }[];
 }
 
 const Dashboard = () => {
@@ -219,74 +220,138 @@ const Dashboard = () => {
               />
             }
           >
-            <Text style={styles.header}>Admin Dashboard</Text>
+            <View style={styles.header}>
+              <Text style={styles.headerTitle}>Admin Dashboard</Text>
+              <TouchableOpacity
+                style={styles.locationTrackerButton}
+                onPress={() => router.push('/Components/AdminLocationTracker')}
+              >
+                <Text style={styles.locationTrackerButtonText}>📍 Track Customers</Text>
+              </TouchableOpacity>
+            </View>
 
-            {/* Key Metrics Cards */}
-            <View style={styles.metricsGrid}>
-              <View style={[styles.metricCard, { backgroundColor: '#4CAF50' }]}>
-                <Text style={styles.metricIcon}>💰</Text>
-                <View>
+            {/* Key Metrics Cards - Single Column Layout */}
+            <View style={styles.metricsContainer}>
+              {/* Today's Earnings */}
+              <View style={[styles.largeMetricCard, { backgroundColor: '#4CAF50' }]}>
+                <View style={styles.metricIconContainer}>
+                  <Ionicons name="cash" size={32} color="#fff" />
+                </View>
+                <View style={styles.metricContent}>
                   <Text style={styles.metricLabel}>Today's Earnings</Text>
                   <Text style={styles.metricValue}>₱{stats.todayEarnings.toLocaleString()}</Text>
+                  <Text style={styles.metricSubtext}>Revenue for today</Text>
+                </View>
+                <View style={styles.metricArrow}>
+                  <Ionicons name="trending-up" size={24} color="#fff" />
                 </View>
               </View>
 
-              <View style={[styles.metricCard, { backgroundColor: '#2196F3' }]}>
-                <Text style={styles.metricIcon}>📦</Text>
-                <View>
+              {/* Total Orders */}
+              <View style={[styles.largeMetricCard, { backgroundColor: '#2196F3' }]}>
+                <View style={styles.metricIconContainer}>
+                  <MaterialIcons name="shopping-cart" size={32} color="#fff" />
+                </View>
+                <View style={styles.metricContent}>
                   <Text style={styles.metricLabel}>Total Orders</Text>
                   <Text style={styles.metricValue}>{stats.totalOrders}</Text>
+                  <Text style={styles.metricSubtext}>All time orders</Text>
+                </View>
+                <View style={styles.metricArrow}>
+                  <Ionicons name="stats-chart" size={24} color="#fff" />
                 </View>
               </View>
 
-              <View style={[styles.metricCard, { backgroundColor: '#FF9800' }]}>
-                <Text style={styles.metricIcon}>⏳</Text>
-                <View>
+              {/* Pending Orders */}
+              <View style={[styles.largeMetricCard, { backgroundColor: '#FF9800' }]}>
+                <View style={styles.metricIconContainer}>
+                  <MaterialIcons name="schedule" size={32} color="#fff" />
+                </View>
+                <View style={styles.metricContent}>
                   <Text style={styles.metricLabel}>Pending Orders</Text>
                   <Text style={styles.metricValue}>{stats.pendingOrders}</Text>
+                  <Text style={styles.metricSubtext}>Awaiting processing</Text>
+                </View>
+                <View style={styles.metricArrow}>
+                  <Ionicons name="time" size={24} color="#fff" />
                 </View>
               </View>
 
-              <View style={[styles.metricCard, { backgroundColor: '#9C27B0' }]}>
-                <Text style={styles.metricIcon}>✅</Text>
-                <View>
+              {/* Completed Orders */}
+              <View style={[styles.largeMetricCard, { backgroundColor: '#9C27B0' }]}>
+                <View style={styles.metricIconContainer}>
+                  <Ionicons name="checkmark-circle" size={32} color="#fff" />
+                </View>
+                <View style={styles.metricContent}>
                   <Text style={styles.metricLabel}>Completed Orders</Text>
                   <Text style={styles.metricValue}>{stats.completedOrders}</Text>
+                  <Text style={styles.metricSubtext}>Successfully delivered</Text>
+                </View>
+                <View style={styles.metricArrow}>
+                  <Ionicons name="checkmark-done" size={24} color="#fff" />
                 </View>
               </View>
 
+              {/* Active Chats */}
               <TouchableOpacity
-                style={[styles.metricCard, { backgroundColor: '#607D8B' }]}
+                style={[styles.largeMetricCard, { backgroundColor: '#607D8B' }]}
                 onPress={() => router.push('/tabs/ChatsList')}
               >
-                <Text style={styles.metricIcon}>💬</Text>
-                <View>
+                <View style={styles.metricIconContainer}>
+                  <Ionicons name="chatbubble-ellipses" size={32} color="#fff" />
+                </View>
+                <View style={styles.metricContent}>
                   <Text style={styles.metricLabel}>Active Chats</Text>
                   <Text style={styles.metricValue}>{stats.activeChats}</Text>
+                  <Text style={styles.metricSubtext}>Customer conversations</Text>
+                </View>
+                <View style={styles.metricArrow}>
+                  <Ionicons name="chevron-forward" size={24} color="#fff" />
                 </View>
               </TouchableOpacity>
 
-              <View style={[styles.metricCard, { backgroundColor: '#795548' }]}>
-                <Text style={styles.metricIcon}>👥</Text>
-                <View>
+              {/* Total Customers */}
+              <View style={[styles.largeMetricCard, { backgroundColor: '#795548' }]}>
+                <View style={styles.metricIconContainer}>
+                  <Ionicons name="people" size={32} color="#fff" />
+                </View>
+                <View style={styles.metricContent}>
                   <Text style={styles.metricLabel}>Total Customers</Text>
                   <Text style={styles.metricValue}>{stats.totalCustomers}</Text>
+                  <Text style={styles.metricSubtext}>Registered users</Text>
+                </View>
+                <View style={styles.metricArrow}>
+                  <Ionicons name="person-add" size={24} color="#fff" />
                 </View>
               </View>
 
-              <View style={[styles.metricCard, { backgroundColor: '#00BCD4' }]}>
-                <Text style={styles.metricIcon}>🛢️</Text>
-                <View>
+              {/* Total Stock */}
+              <View style={[styles.largeMetricCard, { backgroundColor: '#00BCD4' }]}>
+                <View style={styles.metricIconContainer}>
+                  <FontAwesome5 name="gas-pump" size={28} color="#fff" />
+                </View>
+                <View style={styles.metricContent}>
                   <Text style={styles.metricLabel}>Total Stock</Text>
                   <Text style={styles.metricValue}>{stats.totalStock}</Text>
+                  <Text style={styles.metricSubtext}>Available cylinders</Text>
+                </View>
+                <View style={styles.metricArrow}>
+                  <MaterialIcons name="inventory" size={24} color="#fff" />
                 </View>
               </View>
 
-              <View style={[styles.metricCard, { backgroundColor: '#F44336' }]}>
-                <Text style={styles.metricIcon}>⚠️</Text>
-                <View>
+              {/* Low Stock Alert */}
+              <View style={[styles.largeMetricCard, { backgroundColor: '#F44336' }]}>
+                <View style={styles.metricIconContainer}>
+                  <Ionicons name="warning" size={32} color="#fff" />
+                </View>
+                <View style={styles.metricContent}>
                   <Text style={styles.metricLabel}>Low Stock Items</Text>
                   <Text style={styles.metricValue}>{stats.lowStockItems}</Text>
+                  <Text style={styles.metricSubtext}>Need restocking</Text>
+                </View>
+                <View style={styles.metricArrow}>
+                  <Ionicons name="alert-circle" size={24} color="#fff" />
                 </View>
               </View>
             </View>
@@ -392,79 +457,169 @@ export default Dashboard;
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#fff' },
   scrollContainer: { padding: 20, paddingBottom: 40 },
-  header: { fontSize: 28, fontWeight: 'bold', marginBottom: 20, textAlign: 'center' },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 24,
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+  },
+  headerTitle: {
+    fontSize: 26,
+    fontWeight: '800',
+    textAlign: 'center',
+    flex: 1,
+    color: '#1f2937',
+    letterSpacing: 0.5,
+  },
+  locationTrackerButton: {
+    backgroundColor: '#4189C8',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 12,
+    shadowColor: '#4189C8',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  locationTrackerButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { fontSize: 16, color: '#666', marginTop: 10 },
 
-  // Metrics grid and cards
-  metricsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginBottom: 20,
-  },
-  metricCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    width: '48%',
-    minHeight: 80,
-  },
-  metricIcon: { fontSize: 24, color: '#fff', marginRight: 12 },
-  metricLabel: { fontSize: 12, color: '#fff', marginBottom: 2, flex: 1 },
-  metricValue: { fontSize: 18, fontWeight: 'bold', color: '#fff' },
 
   // Charts
   chartContainer: {
-    backgroundColor: '#f8f9fa',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 20,
+    backgroundColor: '#f8fafc',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 24,
+    marginHorizontal: 4,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
   },
   chartTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 16,
+    fontWeight: '700',
+    marginBottom: 20,
     textAlign: 'center',
-    color: '#333',
+    color: '#1f2937',
+    letterSpacing: 0.3,
   },
   chart: {
-    borderRadius: 8,
+    borderRadius: 12,
   },
 
   // Summary section
   summaryContainer: {
-    backgroundColor: '#f8f9fa',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 20,
+    backgroundColor: '#f8fafc',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 24,
+    marginHorizontal: 4,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
   },
   summaryTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 12,
+    fontWeight: '700',
+    marginBottom: 16,
     textAlign: 'center',
-    color: '#333',
+    color: '#1f2937',
+    letterSpacing: 0.3,
   },
   summaryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
+    borderBottomColor: '#e5e7eb',
   },
   summaryLabel: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: 15,
+    color: '#6b7280',
     flex: 1,
+    fontWeight: '500',
   },
   summaryValue: {
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '700',
     color: '#4189C8',
+    letterSpacing: 0.2,
+  },
+
+  // New Large Metric Card Styles
+  metricsContainer: {
+    paddingHorizontal: 16,
+    paddingBottom: 20,
+  },
+  largeMetricCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#4CAF50',
+    borderRadius: 20,
+    padding: 24,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 6,
+    minHeight: 100,
+  },
+  metricIconContainer: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 20,
+  },
+  metricContent: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  metricLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#fff',
+    marginBottom: 4,
+    opacity: 0.9,
+  },
+  metricValue: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#fff',
+    marginBottom: 2,
+  },
+  metricSubtext: {
+    fontSize: 12,
+    color: '#fff',
+    opacity: 0.7,
+    fontWeight: '500',
+  },
+  metricArrow: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    opacity: 0.8,
   },
 
   // Legacy styles (keeping for compatibility)

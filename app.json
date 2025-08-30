@@ -8,6 +8,8 @@
     "scheme": "FlameSwift",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "jsEngine": "hermes",
+    "primaryColor": "#007AFF",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.flameswift.app",

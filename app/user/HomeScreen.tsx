@@ -1,394 +1,285 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  StyleSheet,
-  Text,
   View,
-  ScrollView,
+  Text,
   TouchableOpacity,
-  TextInput,
-  ActivityIndicator,
-  RefreshControl,
-  FlatList,
-  Alert
+  SafeAreaView,
+  StyleSheet,
+  BackHandler,
+  Alert,
+  Image,
+  ScrollView,
 } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation, DrawerActions } from '@react-navigation/native';
+import { Appbar, Button, Card, FAB } from 'react-native-paper';
 import { useRouter } from 'expo-router';
+import { useCart } from '../../src/components/CartContent';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../../supabaseClient';
-import { useCart } from '../Components/CartContent';
-import { PRODUCT_OPTIONS } from '../../shared/constants';
-
-interface Product {
-  id: string;
-  name: string;
-  description?: string;
-  weight: string;
-  price: number;
-  image_url?: string;
-  option: 'swap' | 'new';
-  stock_quantity: number;
-  is_active: boolean;
-}
 
 const HomeScreen = () => {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedOption, setSelectedOption] = useState<'all' | 'swap' | 'new'>('all');
-  const [quantities, setQuantities] = useState<{ [key: string]: number }>({});
-
+  const navigation = useNavigation();
   const router = useRouter();
   const { addToCart } = useCart();
+  const insets = useSafeAreaInsets();
 
-  const fetchProducts = async () => {
-    try {
-      let query = supabase
-        .from('products')
-        .select('*')
-        .eq('is_active', true)
-        .order('created_at', { ascending: false });
-
-      if (selectedOption !== 'all') {
-        query = query.eq('option', selectedOption);
-      }
-
-      if (searchQuery.trim()) {
-        query = query.or(`name.ilike.%${searchQuery}%,description.ilike.%${searchQuery}%`);
-      }
-
-      const { data, error } = await query;
-
-      if (error) throw error;
-      setProducts(data || []);
-    } catch (error) {
-      console.error('Error fetching products:', error);
-      Alert.alert('Error', 'Failed to load products');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
+  const [quantity1, setQuantity1] = useState(0);
+  const [quantity2, setQuantity2] = useState(0);
+  const [quantity3, setQuantity3] = useState(0);
+  const [option1, setOption1] = useState<'swap' | 'new'>('swap');
+  const [option2, setOption2] = useState<'swap' | 'new'>('swap');
+  const [option3, setOption3] = useState<'swap' | 'new'>('swap');
 
   useEffect(() => {
-    fetchProducts();
-  }, [searchQuery, selectedOption]);
+    const backAction = () => {
+      Alert.alert('Hold on!', 'Are you sure you want to exit the app?', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'YES', onPress: () => BackHandler.exitApp() },
+      ]);
+      return true;
+    };
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
+    return () => backHandler.remove();
+  }, []);
 
-  const onRefresh = () => {
-    setRefreshing(true);
-    fetchProducts();
-  };
-
-  const updateQuantity = (productId: string, quantity: number) => {
-    setQuantities(prev => ({
-      ...prev,
-      [productId]: Math.max(0, quantity)
-    }));
-  };
-
-  const addToCartHandler = (product: Product) => {
-    const quantity = quantities[product.id] || 1;
-
-    if (quantity <= 0) {
-      Alert.alert('Error', 'Please select a quantity greater than 0');
+  const handleAddToCart = async (item: any, qty: number, opt: 'swap' | 'new') => {
+    if (qty <= 0) {
+      Alert.alert('Quantity required', 'Please select at least 1 item.');
       return;
     }
 
-    if (quantity > product.stock_quantity) {
-      Alert.alert('Error', 'Not enough stock available');
-      return;
+    const adjustedPrice = Math.max(0, opt === 'swap' ? item.price - 100 : item.price);
+    const totalPrice = adjustedPrice * qty;
+    const weightValue = parseFloat(item.weight);
+
+    const payload = {
+      quantity: qty,
+      totalprice: totalPrice,
+      renewaltype: opt,
+      kilograms: weightValue,
+      productname: item.name,
+    };
+
+    try {
+      const { data, error } = await supabase.from('addtocart').insert([payload]);
+
+      if (error) {
+        console.error('❌ Supabase insert error:', error.message);
+        Alert.alert('Failed to save to database', error.message);
+        return;
+      }
+
+      addToCart({ ...item, quantity: qty, option: opt, price: adjustedPrice });
+      Alert.alert('✅ Success', `${qty}x ${item.name} (${opt}) added to cart`);
+    } catch (err) {
+      console.error('❌ Unexpected insert error:', err);
+      Alert.alert('Error', 'An unexpected error occurred');
     }
-
-    addToCart({
-      name: product.name,
-      weight: product.weight,
-      price: product.price,
-      quantity,
-      option: product.option
-    });
-
-    // Reset quantity
-    setQuantities(prev => ({
-      ...prev,
-      [product.id]: 0
-    }));
-
-    Alert.alert('Success', `${product.name} added to cart!`);
   };
 
-  const renderProduct = ({ item }: { item: Product }) => {
-    const quantity = quantities[item.id] || 0;
-    const isOutOfStock = item.stock_quantity <= 0;
-
-    return (
-      <View style={styles.productCard}>
-        <View style={styles.productInfo}>
-          <Text style={styles.productName}>{item.name}</Text>
-          <Text style={styles.productWeight}>{item.weight}</Text>
-          <Text style={styles.productDescription}>
-            {item.description || 'No description available'}
-          </Text>
-          <Text style={styles.productPrice}>₱{item.price.toLocaleString()}</Text>
-
-          <View style={styles.stockInfo}>
-            <Text style={[
-              styles.stockText,
-              isOutOfStock && styles.outOfStockText
-            ]}>
-              {isOutOfStock ? 'Out of Stock' : `Stock: ${item.stock_quantity}`}
-            </Text>
-            <View style={[
-              styles.optionBadge,
-              { backgroundColor: item.option === 'new' ? '#4CAF50' : '#FF9800' }
-            ]}>
-              <Text style={styles.optionText}>{item.option.toUpperCase()}</Text>
-            </View>
-          </View>
-        </View>
-
-        {!isOutOfStock && (
-          <View style={styles.cartControls}>
-            <View style={styles.quantityControls}>
-              <TouchableOpacity
-                style={styles.quantityButton}
-                onPress={() => updateQuantity(item.id, quantity - 1)}
-              >
-                <Text style={styles.quantityButtonText}>-</Text>
-              </TouchableOpacity>
-
-              <Text style={styles.quantityText}>{quantity}</Text>
-
-              <TouchableOpacity
-                style={styles.quantityButton}
-                onPress={() => updateQuantity(item.id, quantity + 1)}
-              >
-                <Text style={styles.quantityButtonText}>+</Text>
-              </TouchableOpacity>
-            </View>
-
-            <TouchableOpacity
-              style={[styles.addToCartButton, quantity === 0 && styles.addToCartButtonDisabled]}
-              onPress={() => addToCartHandler(item)}
-              disabled={quantity === 0}
-            >
-              <Text style={[
-                styles.addToCartButtonText,
-                quantity === 0 && styles.addToCartButtonTextDisabled
-              ]}>
-                Add to Cart
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {isOutOfStock && (
-          <View style={styles.outOfStockContainer}>
-            <Text style={styles.outOfStockText}>Out of Stock</Text>
-          </View>
-        )}
-      </View>
-    );
-  };
-
-  if (loading) {
-    return (
-      <SafeAreaProvider>
-        <SafeAreaView style={styles.safeArea}>
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#4189C8" />
-            <Text style={styles.loadingText}>Loading products...</Text>
-          </View>
-        </SafeAreaView>
-      </SafeAreaProvider>
-    );
-  }
+  const products = [
+    {
+      name: 'Solane',
+      image: require('../../assets/images/icon.png'),
+      weight: '11',
+      price: 900,
+      state: { qty: quantity1, setQty: setQuantity1, opt: option1, setOpt: setOption1 },
+    },
+    {
+      name: 'Gasul',
+      image: require('../../assets/images/icon.png'),
+      weight: '11.5',
+      price: 920,
+      state: { qty: quantity2, setQty: setQuantity2, opt: option2, setOpt: setOption2 },
+    },
+    {
+      name: 'Phoenix',
+      image: require('../../assets/images/icon.png'),
+      weight: '10.5',
+      price: 880,
+      state: { qty: quantity3, setQty: setQuantity3, opt: option3, setOpt: setOption3 },
+    },
+  ];
 
   return (
-    <SafeAreaProvider>
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Available Products</Text>
-          <TouchableOpacity
-            style={styles.cartButton}
+    <View style={styles.container}>
+      <SafeAreaView style={{ flex: 1 }}>
+        {/* Appbar */}
+        <Appbar.Header style={{ backgroundColor: '#fff' }}>
+          <Appbar.Action icon="menu" onPress={() => navigation.dispatch(DrawerActions.openDrawer())} />
+          <Appbar.Content title="LPG Outlet" titleStyle={{ fontWeight: 'bold', color: '#333' }} />
+          <Appbar.Action
+            icon="cart"
+            size={28}
             onPress={() => router.push('/user/ShoppingCart')}
-          >
-            <Text style={styles.cartButtonText}>🛒 Cart</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Search and Filters */}
-        <View style={styles.filtersContainer}>
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search products..."
-            value={searchQuery}
-            onChangeText={setSearchQuery}
+            color="#007AFF"
           />
+        </Appbar.Header>
 
-          <View style={styles.filterButtons}>
-            {(['all', 'new', 'swap'] as const).map(option => (
-              <TouchableOpacity
-                key={option}
-                style={[
-                  styles.filterButton,
-                  selectedOption === option && styles.filterButtonActive
-                ]}
-                onPress={() => setSelectedOption(option)}
-              >
-                <Text style={[
-                  styles.filterButtonText,
-                  selectedOption === option && styles.filterButtonTextActive
-                ]}>
-                  {option === 'all' ? 'All' : option.toUpperCase()}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: insets.bottom + 80 }}
+          showsVerticalScrollIndicator={false}
+        >
+          {products.map((item, index) => (
+            <Card key={index} style={styles.card}>
+              <Card.Content style={styles.content}>
+                {/* Product Image */}
+                <Image source={item.image} style={styles.image} resizeMode="contain" />
 
-        {/* Products List */}
-        <FlatList
-          data={products}
-          renderItem={renderProduct}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.productsList}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              colors={['#4189C8']}
-            />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>No products found</Text>
-            </View>
-          }
+                {/* Info Section Below */}
+                <View style={styles.infoContainer}>
+                  <View style={styles.textSection}>
+                    <Text style={styles.title}>{item.name}</Text>
+                    <Text style={styles.subTitle}>{item.weight} kg</Text>
+                    <Text style={styles.price}>
+                      ₱ {item.state.opt === 'swap' ? item.price - 100 : item.price}
+                    </Text>
+                  </View>
+
+                  {/* Controls */}
+                  <View style={styles.controlsSection}>
+                    {/* Quantity Row */}
+                    <View style={styles.optionRow}>
+                      <TouchableOpacity
+                        onPress={() => item.state.setQty(prev => Math.max(0, prev - 1))}
+                        style={styles.qtyBtn}
+                      >
+                        <Text style={styles.qtyText}>-</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.qtyNumber}>{item.state.qty}</Text>
+                      <TouchableOpacity
+                        onPress={() => item.state.setQty(prev => prev + 1)}
+                        style={styles.qtyBtn}
+                      >
+                        <Text style={styles.qtyText}>+</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {/* Swap / New */}
+                    <View style={styles.cartRow}>
+                      <View style={styles.quantityControl}>
+                        <TouchableOpacity
+                          style={[styles.optionButton, item.state.opt === 'swap' && styles.optionButtonActive]}
+                          onPress={() => item.state.setOpt('swap')}
+                        >
+                          <Text style={styles.optionText}>Swap</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.optionButton, item.state.opt === 'new' && styles.optionButtonActive]}
+                          onPress={() => item.state.setOpt('new')}
+                        >
+                          <Text style={styles.optionText}>New</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      <Button
+                        mode="contained"
+                        style={styles.addToCartBtn}
+                        onPress={() => handleAddToCart(item, item.state.qty, item.state.opt)}
+                      >
+                        Add to Cart
+                      </Button>
+                    </View>
+                  </View>
+                </View>
+              </Card.Content>
+            </Card>
+          ))}
+        </ScrollView>
+
+        {/* Floating Cart Button */}
+        <FAB
+          icon="cart"
+          onPress={() => router.push('/user/ShoppingCart')}
+          style={styles.fab}
+          color="#fff"
         />
       </SafeAreaView>
-    </SafeAreaProvider>
+    </View>
   );
 };
 
-const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#f5f5f5' },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { marginTop: 10, fontSize: 16, color: '#666' },
-
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 20,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0'
-  },
-  headerTitle: { fontSize: 24, fontWeight: 'bold', color: '#333' },
-  cartButton: {
-    backgroundColor: '#4189C8',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8
-  },
-  cartButtonText: { color: '#fff', fontWeight: 'bold' },
-
-  filtersContainer: { padding: 20, backgroundColor: '#fff' },
-  searchInput: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 12,
-    fontSize: 16
-  },
-  filterButtons: { flexDirection: 'row', gap: 8 },
-  filterButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#4189C8'
-  },
-  filterButtonActive: { backgroundColor: '#4189C8' },
-  filterButtonText: { color: '#4189C8', fontWeight: '500' },
-  filterButtonTextActive: { color: '#fff' },
-
-  productsList: { padding: 20 },
-  productCard: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3
-  },
-  productInfo: { marginBottom: 16 },
-  productName: { fontSize: 18, fontWeight: 'bold', color: '#333', marginBottom: 4 },
-  productWeight: { fontSize: 14, color: '#666', marginBottom: 4 },
-  productDescription: { fontSize: 14, color: '#666', marginBottom: 8, lineHeight: 20 },
-  productPrice: { fontSize: 20, fontWeight: 'bold', color: '#4189C8', marginBottom: 8 },
-
-  stockInfo: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center'
-  },
-  stockText: { fontSize: 14, color: '#4CAF50', fontWeight: '500' },
-  outOfStockText: { color: '#F44336' },
-  optionBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12
-  },
-  optionText: { color: '#fff', fontSize: 12, fontWeight: 'bold' },
-
-  cartControls: { borderTopWidth: 1, borderTopColor: '#e0e0e0', paddingTop: 16 },
-  quantityControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12
-  },
-  quantityButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#f0f0f0',
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  quantityButtonText: { fontSize: 20, fontWeight: 'bold', color: '#333' },
-  quantityText: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-    marginHorizontal: 20,
-    minWidth: 30,
-    textAlign: 'center'
-  },
-
-  addToCartButton: {
-    backgroundColor: '#4CAF50',
-    padding: 12,
-    borderRadius: 8,
-    alignItems: 'center'
-  },
-  addToCartButtonDisabled: { backgroundColor: '#ccc' },
-  addToCartButtonText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
-  addToCartButtonTextDisabled: { color: '#999' },
-
-  outOfStockContainer: {
-    borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
-    paddingTop: 16,
-    alignItems: 'center'
-  },
-
-  emptyContainer: { alignItems: 'center', padding: 40 },
-  emptyText: { fontSize: 16, color: '#666' }
-});
-
 export default HomeScreen;
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#ffffff' },
+  content: { alignItems: 'center', justifyContent: 'center' },
+  card: {
+    margin: 10,
+    borderRadius: 12,
+    borderColor: '#a2a3a4ff',
+    borderWidth: 0.2,
+    overflow: 'hidden',
+    backgroundColor: '#e1e6ecff',
+    width: '90%',
+    alignSelf: 'center',
+  },
+  image: { width: 200, height: 250, marginBottom: 10 },
+  infoContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#BBCCDC',
+    padding: 16,
+    width: 354,
+    borderBottomLeftRadius: 12,
+    borderBottomRightRadius: 12,
+    height: 100,
+  },
+  textSection: { flex: 1, gap: 4, left: 10 },
+  controlsSection: { flex: 1.5, alignItems: 'flex-end', gap: 10 },
+  title: { fontSize: 18, fontWeight: 'bold', color: '#2a2a2a' },
+  subTitle: { fontSize: 14, color: '#555' },
+  price: { fontSize: 16, fontWeight: 'bold', marginTop: 4 },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+    gap: 8,
+    borderRadius: 6,
+    borderWidth: 1.7,
+    borderColor: 'black',
+  },
+  optionButton: {
+    flex: 1,
+    paddingVertical: 2,
+    paddingHorizontal: 9,
+    borderRadius: 6,
+    alignItems: 'center',
+    backgroundColor: '#ecececff',
+    borderColor: '#313030ff',
+    borderWidth: 1.7,
+  },
+  optionButtonActive: { backgroundColor: '#599feaff' },
+  optionText: { color: '#000000ff', fontWeight: '500' },
+  cartRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
+  quantityControl: {
+    flexDirection: 'column',
+    justifyContent: 'center',
+    gap: 4,
+    height: 75,
+    right: 12,
+  },
+  qtyBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    backgroundColor: '#ddd',
+    borderColor: 'black',
+    borderRadius: 4,
+  },
+  qtyText: { fontSize: 16, fontWeight: 'bold' },
+  qtyNumber: { width: 32, textAlign: 'center', fontSize: 16 },
+  addToCartBtn: {
+    backgroundColor: '#007aff',
+    borderRadius: 10,
+    height: 40,
+    marginLeft: 8,
+  },
+  fab: {
+    position: 'absolute',
+    margin: 16,
+    right: 0,
+    bottom: 0,
+    backgroundColor: '#007AFF',
+  },
+});

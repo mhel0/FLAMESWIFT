@@ -1,6 +1,6 @@
-import React, { useEffect } from 'react';
-import { View, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
+import React, { useEffect } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 
 interface AuthGuardProps {
@@ -23,8 +23,8 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({
     if (isLoading) return;
 
     if (requireAuth && !isAuthenticated) {
-      // Redirect to login if authentication is required but user is not authenticated
-      router.replace('/screen/LoginScreen');
+      // Redirect to auth screen if authentication is required but user is not authenticated
+      router.replace('/screen/AuthScreen');
       return;
     }
 
@@ -73,11 +73,14 @@ export const withAuth = <P extends object>(
   Component: React.ComponentType<P>,
   options: { requireAuth?: boolean; requireAdmin?: boolean } = {}
 ) => {
-  return (props: P) => (
+  const WithAuthComponent = (props: P) => (
     <AuthGuard {...options}>
       <Component {...props} />
     </AuthGuard>
   );
+
+  WithAuthComponent.displayName = `withAuth(${Component.displayName || Component.name || 'Component'})`;
+  return WithAuthComponent;
 };
 
 // Specific guards for common use cases

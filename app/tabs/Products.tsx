@@ -1,23 +1,23 @@
-import React, { useState, useEffect } from 'react';
+import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Modal,
+  RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
-  View,
-  ScrollView,
-  TouchableOpacity,
   TextInput,
-  Alert,
-  ActivityIndicator,
-  RefreshControl,
-  Modal,
-  FlatList
+  TouchableOpacity,
+  View
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
+import { PRODUCT_OPTIONS } from '../../shared/constants';
+import { RequireAdmin } from '../../src/components/AuthGuard';
 import { supabase } from '../../supabaseClient';
-import { RequireAdmin } from '../Components/AuthGuard';
-import { API_ENDPOINTS, PRODUCT_OPTIONS } from '../../shared/constants';
 
 interface Product {
   id: string;
@@ -154,23 +154,74 @@ const Products = () => {
 
   const uploadImage = async (uri: string): Promise<string | null> => {
     try {
+      console.log('🖼️ Starting image upload process...');
+      console.log('📁 Image URI:', uri);
+
+      // Fetch the image as blob
+      console.log('📥 Fetching image from device...');
       const response = await fetch(uri);
       const blob = await response.blob();
+      console.log('✅ Image fetched successfully, size:', blob.size, 'bytes');
 
-      const fileName = `product-${Date.now()}.jpg`;
+      // Generate unique filename
+      const timestamp = Date.now();
+      const randomId = Math.random().toString(36).substring(2, 15);
+      const fileName = `products/product-${timestamp}-${randomId}.jpg`;
+      console.log('📝 Generated filename:', fileName);
+
+      // Upload to Supabase Storage
+      console.log('☁️ Uploading to Supabase Storage bucket: products...');
       const { data, error } = await supabase.storage
         .from('products')
-        .upload(fileName, blob);
+        .upload(fileName, blob, {
+          cacheControl: '3600',
+          upsert: false
+        });
 
-      if (error) throw error;
+      if (error) {
+        console.error('❌ Supabase upload error:', error);
+        console.error('Error details:', {
+          message: error.message,
+          details: error
+        });
 
+        // Provide user-friendly error messages
+        if (error.message?.includes('Bucket not found')) {
+          Alert.alert('Storage Error', 'The products storage bucket does not exist. Please contact your administrator to set up the storage bucket.');
+        } else if (error.message?.includes('not authenticated')) {
+          Alert.alert('Authentication Error', 'You need to be logged in to upload images.');
+        } else if (error.message?.includes('permission')) {
+          Alert.alert('Permission Error', 'You do not have permission to upload images to this bucket.');
+        } else {
+          Alert.alert('Upload Error', `Failed to upload image: ${error.message}`);
+        }
+        return null;
+      }
+
+      console.log('✅ Upload successful:', data);
+
+      // Get public URL
+      console.log('🔗 Getting public URL...');
       const { data: { publicUrl } } = supabase.storage
         .from('products')
         .getPublicUrl(fileName);
 
+      console.log('✅ Public URL generated:', publicUrl);
       return publicUrl;
-    } catch (error) {
-      console.error('Error uploading image:', error);
+
+    } catch (error: any) {
+      console.error('❌ Image upload error:', error);
+      console.error('Error stack:', error.stack);
+
+      // Handle different types of errors
+      if (error.message?.includes('Network request failed')) {
+        Alert.alert('Network Error', 'Please check your internet connection and try again.');
+      } else if (error.message?.includes('Blob')) {
+        Alert.alert('File Error', 'There was an issue processing the selected image.');
+      } else {
+        Alert.alert('Upload Error', 'An unexpected error occurred while uploading the image.');
+      }
+
       return null;
     }
   };

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Alert, TouchableOpacity } from 'react-native';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
-import { useLocation, LocationData } from '../hooks/useLocation';
+import { LocationData, useLocation } from '../hooks/useLocation';
 
 interface LocationTrackerProps {
   orderId: string;
@@ -135,11 +135,17 @@ export const LocationTracker: React.FC<LocationTrackerProps> = ({
             initialRegion={{
               latitude: location.latitude,
               longitude: location.longitude,
-              latitudeDelta: 0.01,
-              longitudeDelta: 0.01,
+              latitudeDelta: 0.005, // More zoomed in for better accuracy
+              longitudeDelta: 0.005,
             }}
             showsUserLocation={true}
             showsMyLocationButton={true}
+            showsCompass={true}
+            showsScale={true}
+            zoomEnabled={true}
+            scrollEnabled={true}
+            rotateEnabled={true}
+            pitchEnabled={false}
           >
             {/* Current location marker */}
             <Marker
@@ -147,10 +153,23 @@ export const LocationTracker: React.FC<LocationTrackerProps> = ({
                 latitude: location.latitude,
                 longitude: location.longitude,
               }}
-              title="Current Location"
-              description={`Last updated: ${location.timestamp.toLocaleTimeString()}`}
+              title="🚚 Delivery Location"
+              description={`Last updated: ${location.timestamp.toLocaleTimeString()}\nAccuracy: ±${location.accuracy?.toFixed(1) || 'N/A'}m`}
               pinColor="blue"
             />
+
+            {/* Delivery address marker (if different from current location) */}
+            {deliveryAddress && (
+              <Marker
+                coordinate={{
+                  latitude: location.latitude + 0.001, // Slight offset for visibility
+                  longitude: location.longitude + 0.001,
+                }}
+                title="📍 Delivery Address"
+                description={deliveryAddress}
+                pinColor="red"
+              />
+            )}
 
             {/* Location history polyline */}
             {locationHistory.length > 1 && (
@@ -160,29 +179,36 @@ export const LocationTracker: React.FC<LocationTrackerProps> = ({
                   longitude: loc.longitude,
                 }))}
                 strokeColor="#007AFF"
-                strokeWidth={3}
+                strokeWidth={4}
+                lineDashPattern={[5, 5]} // Dashed line for history
               />
             )}
 
             {/* History markers */}
-            {locationHistory.map((loc, index) => (
+            {locationHistory.slice(0, 10).map((loc, index) => ( // Limit to last 10 points
               <Marker
                 key={index}
                 coordinate={{
                   latitude: loc.latitude,
                   longitude: loc.longitude,
                 }}
-                title={`Stop ${index + 1}`}
+                title={`📍 Stop ${index + 1}`}
                 description={loc.timestamp.toLocaleString()}
                 pinColor="gray"
+                opacity={0.7}
               />
             ))}
           </MapView>
         ) : (
           <View style={styles.noLocationContainer}>
             <Text style={styles.noLocationText}>
-              {loading ? 'Getting location...' : 'No location data available'}
+              {loading ? '🔄 Getting accurate location...' : '❌ No location data available'}
             </Text>
+            {loading && (
+              <Text style={styles.loadingSubtext}>
+                This may take a few seconds for high accuracy
+              </Text>
+            )}
           </View>
         )}
       </View>
@@ -218,20 +244,40 @@ export const LocationTracker: React.FC<LocationTrackerProps> = ({
 
       {location && (
         <View style={styles.locationInfo}>
-          <Text style={styles.locationText}>
-            Lat: {location.latitude.toFixed(6)}
-          </Text>
-          <Text style={styles.locationText}>
-            Lng: {location.longitude.toFixed(6)}
-          </Text>
-          <Text style={styles.locationText}>
-            Updated: {location.timestamp.toLocaleTimeString()}
-          </Text>
+          <View style={styles.locationRow}>
+            <Text style={styles.locationLabel}>Latitude:</Text>
+            <Text style={styles.locationValue}>{location.latitude.toFixed(8)}</Text>
+          </View>
+          <View style={styles.locationRow}>
+            <Text style={styles.locationLabel}>Longitude:</Text>
+            <Text style={styles.locationValue}>{location.longitude.toFixed(8)}</Text>
+          </View>
+          <View style={styles.locationRow}>
+            <Text style={styles.locationLabel}>Updated:</Text>
+            <Text style={styles.locationValue}>{location.timestamp.toLocaleString()}</Text>
+          </View>
           {location.accuracy && (
-            <Text style={styles.locationText}>
-              Accuracy: ±{location.accuracy.toFixed(0)}m
-            </Text>
+            <View style={styles.locationRow}>
+              <Text style={styles.locationLabel}>Accuracy:</Text>
+              <View style={styles.accuracyContainer}>
+                <Text style={[
+                  styles.locationValue,
+                  location.accuracy > 50 ? styles.lowAccuracy : styles.highAccuracy
+                ]}>
+                  ±{location.accuracy.toFixed(1)}m
+                </Text>
+                {location.accuracy > 50 && (
+                  <Text style={styles.accuracyWarning}>⚠️ Low accuracy</Text>
+                )}
+              </View>
+            </View>
           )}
+          <View style={styles.locationRow}>
+            <Text style={styles.locationLabel}>Status:</Text>
+            <Text style={[styles.locationValue, isTracking ? styles.trackingActive : styles.trackingInactive]}>
+              {isTracking ? '🔴 Tracking Active' : '⚪ Tracking Inactive'}
+            </Text>
+          </View>
         </View>
       )}
     </View>
@@ -244,36 +290,43 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   header: {
-    padding: 16,
-    backgroundColor: '#f8f9fa',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    backgroundColor: '#f8fafc',
     borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
+    borderBottomColor: '#e5e7eb',
   },
   title: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 4,
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1f2937',
+    marginBottom: 6,
+    letterSpacing: 0.3,
   },
   subtitle: {
     fontSize: 16,
-    color: '#666',
-    marginBottom: 2,
+    color: '#4b5563',
+    marginBottom: 4,
+    fontWeight: '600',
   },
   address: {
     fontSize: 14,
-    color: '#888',
+    color: '#6b7280',
+    lineHeight: 20,
   },
   mapContainer: {
     flex: 1,
-    margin: 16,
-    borderRadius: 12,
+    marginHorizontal: 16,
+    marginVertical: 8,
+    borderRadius: 16,
     overflow: 'hidden',
-    elevation: 3,
+    elevation: 4,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
   },
   map: {
     flex: 1,
@@ -282,52 +335,113 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f9fafb',
+    padding: 20,
   },
   noLocationText: {
     fontSize: 16,
-    color: '#666',
+    color: '#6b7280',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  loadingSubtext: {
+    fontSize: 14,
+    color: '#9ca3af',
+    textAlign: 'center',
+    lineHeight: 20,
   },
   controls: {
     flexDirection: 'row',
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     gap: 12,
+    backgroundColor: '#f8fafc',
+    borderTopWidth: 1,
+    borderTopColor: '#e5e7eb',
   },
   button: {
     flex: 1,
-    backgroundColor: '#007AFF',
-    paddingVertical: 12,
+    backgroundColor: '#4189C8',
+    paddingVertical: 14,
     paddingHorizontal: 16,
-    borderRadius: 8,
+    borderRadius: 12,
     alignItems: 'center',
+    shadowColor: '#4189C8',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
   },
   buttonDisabled: {
-    backgroundColor: '#ccc',
+    backgroundColor: '#d1d5db',
+    shadowOpacity: 0,
+    elevation: 0,
   },
   stopButton: {
-    backgroundColor: '#dc3545',
+    backgroundColor: '#ef4444',
+    shadowColor: '#ef4444',
   },
   locationButton: {
-    backgroundColor: '#28a745',
+    backgroundColor: '#10b981',
+    shadowColor: '#10b981',
   },
   buttonText: {
     color: '#fff',
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
   buttonTextDisabled: {
-    color: '#999',
+    color: '#9ca3af',
   },
   locationInfo: {
-    padding: 16,
-    backgroundColor: '#f8f9fa',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    backgroundColor: '#f8fafc',
     borderTopWidth: 1,
-    borderTopColor: '#e9ecef',
+    borderTopColor: '#e5e7eb',
   },
-  locationText: {
-    fontSize: 12,
-    color: '#666',
-    marginBottom: 2,
+  locationRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  locationLabel: {
+    fontSize: 13,
+    color: '#6b7280',
+    fontWeight: '600',
+    flex: 1,
+    letterSpacing: 0.2,
+  },
+  locationValue: {
+    fontSize: 13,
+    color: '#1f2937',
+    fontWeight: '700',
+    textAlign: 'right',
+    flex: 2,
+    fontFamily: 'monospace',
+  },
+  accuracyContainer: {
+    flex: 2,
+    alignItems: 'flex-end',
+  },
+  highAccuracy: {
+    color: '#4CAF50',
+  },
+  lowAccuracy: {
+    color: '#FF9800',
+  },
+  accuracyWarning: {
+    fontSize: 10,
+    color: '#FF9800',
+    marginTop: 2,
+  },
+  trackingActive: {
+    color: '#dc3545',
+  },
+  trackingInactive: {
+    color: '#6c757d',
   },
   errorContainer: {
     flex: 1,

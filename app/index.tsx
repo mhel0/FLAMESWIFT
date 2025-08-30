@@ -1,9 +1,9 @@
-import { StyleSheet, Text, View, ImageBackground, Image, TouchableOpacity, ActivityIndicator } from 'react-native';
-import React from 'react';
-import { useFonts } from "expo-font";
 import AppLoading from 'expo-app-loading';
+import { useFonts } from "expo-font";
 import { useRouter } from 'expo-router';
-import { useAuth } from './contexts/AuthContext';
+import React from 'react';
+import { ActivityIndicator, Image, ImageBackground, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useAuth } from '../src/contexts/AuthContext';
 
 function Index(){
   const [fontsLoaded] = useFonts({
@@ -36,25 +36,23 @@ function Index(){
         router.push('./Components/MainDrawer');
       }
     } else {
-      // Not authenticated, go to login
-      router.push('./screen/LoginScreen');
+      // Not authenticated, go to auth screen
+      router.push('./screen/AuthScreen');
     }
   };
 
   return (
-    <View style={styles.container}>
+    <TouchableOpacity style={styles.container} onPress={handleContinue} activeOpacity={1}>
       <ImageBackground source={require("./solane.png")} resizeMode="contain" style={styles.background}>
       </ImageBackground>
       <Image source={require("./image 2.png")} style={styles.logo} />
       <Text style={styles.mainText}>Culing's LPG Outlet</Text>
-      <View>
-        <TouchableOpacity style={styles.touchableArea} onPress={handleContinue}>
-          <Text style={styles.touchableText}>
-            {isAuthenticated ? 'Continue to App' : 'Click To Continue'}
-          </Text>
-        </TouchableOpacity>
+      <View style={styles.textContainer}>
+        <Text style={styles.touchableText}>
+          {isAuthenticated ? 'Continue to App' : 'Click to Continue'}
+        </Text>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -67,7 +65,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
-
   },
   textStyle: {
     color: "#ffffff",
@@ -91,20 +88,24 @@ const styles = StyleSheet.create({
     color: '#4189C8',
     fontSize: 33,
     fontFamily: 'Poppins-Bold',
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingBottom: 500,
+    textAlign: 'center',
+    marginBottom: 20,
   },
-  touchableArea: {
-    position: 'fixed',
-    bottom: 50, // Position it towards the bottom of the screen
-    padding: 10,
-    backgroundColor: 'white',
-    borderRadius: 5,
+  textContainer: {
+    position: 'absolute',
+    bottom: 100,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
   },
   touchableText: {
-    color: 'black',
-    fontSize: 18,
+    color: '#4189C8',
+    fontSize: 20,
     fontWeight: 'bold',
+    textAlign: 'center',
+    padding: 15,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    borderRadius: 10,
+    minWidth: 200,
   }
 });

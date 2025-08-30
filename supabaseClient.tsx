@@ -1,9 +1,15 @@
 // supabaseClient.tsx
 import { createClient } from '@supabase/supabase-js';
+import { API_ENDPOINTS } from './shared/constants';
 
-// Load environment variables
-const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://your-project.supabase.co';
-const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'your-anon-key-here';
+// Use the actual Supabase credentials from constants
+const SUPABASE_URL = API_ENDPOINTS.SUPABASE_URL;
+const SUPABASE_ANON_KEY = API_ENDPOINTS.SUPABASE_ANON_KEY;
+
+console.log('🔧 Supabase Client Configuration:');
+console.log('   URL:', SUPABASE_URL);
+console.log('   Key exists:', !!SUPABASE_ANON_KEY);
+console.log('   Using actual credentials from constants');
 
 // Regular client for most operations
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);

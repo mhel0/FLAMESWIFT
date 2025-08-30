@@ -1,22 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import { FontAwesome, MaterialIcons } from '@expo/vector-icons';
+import Entypo from '@expo/vector-icons/Entypo';
+import Checkbox from 'expo-checkbox';
+import { useRouter } from 'expo-router';
+import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  TouchableOpacity,
-  Image,
-  ActivityIndicator,
-  Modal,
-  TextInput,
   Alert,
+  FlatList,
+  Modal,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import Entypo from '@expo/vector-icons/Entypo';
-import { MaterialIcons, FontAwesome } from '@expo/vector-icons';
-import Checkbox from 'expo-checkbox';
-import { useCart } from '../Components/CartContent';
+import { useCart } from '../../src/components/CartContent';
+import { supabase } from '../../supabaseClient';
 
 const ShoppingCart = () => {
   const router = useRouter();
@@ -125,13 +124,6 @@ const ShoppingCart = () => {
   return (
     <View style={styles.container}>
       <SafeAreaView style={{ flex: 1 }}>
-        <TouchableOpacity
-          style={{ alignItems: 'baseline', margin: 16, top: 5, right: 10 }}
-          onPress={() => router.push('/Components/MainDrawer')}
-        >
-          <Entypo name="arrow-long-left" size={40} color="#007AFF" />
-        </TouchableOpacity>
-
         {cart.length === 0 ? (
           <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
             <Text style={styles.emptyText}>Your cart is empty.</Text>
@@ -208,6 +200,7 @@ export default ShoppingCart;
 
 const styles = StyleSheet.create({
   container: { backgroundColor: '#ffffff', flex: 1, paddingHorizontal: 12 },
+
   card: {
     flexDirection: 'row',
     backgroundColor: '#f8f9fa',

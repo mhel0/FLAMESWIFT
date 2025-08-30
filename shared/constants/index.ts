@@ -9,8 +9,8 @@ export const APP_CONFIG = {
 // API Constants
 export const API_ENDPOINTS = {
   BASE_URL: process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000',
-  SUPABASE_URL: 'https://yfpfhjyxdesqffxebmze.supabase.co',
-  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmcGZoanl4ZGVzcWZmeGVibXplIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTM3NTcyMTYsImV4cCI6MjA2OTMzMzIxNn0.PMedmP5LeFOE4KNmMBwE-h1MUaQ7NyfCaaMu_SVpw0A',
+  SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://npqvyfzobxndjufmsnnz.supabase.co',
+  SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5wcXZ5ZnpvYnhuZGp1Zm1zbm56Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTY0NDk5ODgsImV4cCI6MjA3MjAyNTk4OH0.YNuHCewOrT9DN19yAL6r0MwVDcwcKSXSMHxJMEWdpyc',
 } as const;
 
 // User Roles

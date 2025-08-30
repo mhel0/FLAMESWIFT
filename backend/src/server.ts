@@ -1,16 +1,16 @@
-import express from 'express';
 import cors from 'cors';
-import helmet from 'helmet';
 import dotenv from 'dotenv';
+import express from 'express';
+import helmet from 'helmet';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 
 // Import routes
-import authRoutes from './routes/auth';
-import productRoutes from './routes/products';
-import orderRoutes from './routes/orders';
-import chatRoutes from './routes/chat';
 import adminRoutes from './routes/admin';
+import authRoutes from './routes/auth';
+import chatRoutes from './routes/chat';
+import orderRoutes from './routes/orders';
+import productRoutes from './routes/products';
 
 // Import middleware
 import { errorHandler } from './middleware/errorHandler';
@@ -23,7 +23,23 @@ const app = express();
 const server = createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: process.env.FRONTEND_URL || "http://localhost:3000",
+    origin: function (origin, callback) {
+      // Allow requests with no origin (mobile apps, etc.)
+      if (!origin) return callback(null, true);
+
+      // Allow localhost origins in development
+      if (origin.match(/^http:\/\/localhost:\d+$/)) {
+        return callback(null, true);
+      }
+
+      // Allow the configured frontend URL
+      const allowedOrigin = process.env.FRONTEND_URL;
+      if (allowedOrigin && origin === allowedOrigin) {
+        return callback(null, true);
+      }
+
+      return callback(new Error('Not allowed by CORS'));
+    },
     methods: ["GET", "POST"]
   }
 });
@@ -33,7 +49,23 @@ const PORT = process.env.PORT || 3000;
 // Middleware
 app.use(helmet());
 app.use(cors({
-  origin: process.env.FRONTEND_URL || "http://localhost:3000",
+  origin: function (origin, callback) {
+    // Allow requests with no origin (mobile apps, etc.)
+    if (!origin) return callback(null, true);
+
+    // Allow localhost origins in development
+    if (origin.match(/^http:\/\/localhost:\d+$/)) {
+      return callback(null, true);
+    }
+
+    // Allow the configured frontend URL
+    const allowedOrigin = process.env.FRONTEND_URL;
+    if (allowedOrigin && origin === allowedOrigin) {
+      return callback(null, true);
+    }
+
+    return callback(new Error('Not allowed by CORS'));
+  },
   credentials: true
 }));
 app.use(express.json({ limit: '10mb' }));
@@ -119,3 +151,4 @@ server.listen(PORT, () => {
 });
 
 export { io };
+

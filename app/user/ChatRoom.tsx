@@ -67,7 +67,7 @@ const ChatRoom = () => {
       .channel('messages-channel')
       .on(
         'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages' },
+        { event: 'INSERT', schema: 'public', table: 'chat_messages' },
         (payload) => {
           // Add the new message to the state immediately
           setMessages(prev => [...prev, payload.new as Message]);
@@ -114,7 +114,7 @@ const ChatRoom = () => {
   const fetchMessages = async () => {
     try {
       const { data, error } = await supabase
-        .from('messages')
+        .from('chat_messages')
         .select(`id,user_id,message,created_at,profiles:user_id(first_name,last_name,email)`)
         .order('created_at', { ascending: true });
       if (error) throw error;
@@ -138,7 +138,7 @@ const ChatRoom = () => {
     setSending(true);
     try {
       const { error } = await supabase
-        .from('messages')
+        .from('chat_messages')
         .insert([{ user_id: userId, message: newMessage.trim() }]);
       if (error) throw error;
       setNewMessage('');
@@ -152,7 +152,7 @@ const ChatRoom = () => {
 
   const deleteMessage = async (id: number) => {
     try {
-      const { error } = await supabase.from('messages').delete().eq('id', id);
+      const { error } = await supabase.from('chat_messages').delete().eq('id', id);
       if (error) throw error;
       setMessages(prev => prev.filter(msg => msg.id !== id));
       setSelectedMessageId(null);
@@ -168,7 +168,7 @@ const ChatRoom = () => {
     const text = editingMessages[id];
     if (!text || text.trim() === '') return;
     try {
-      const { error } = await supabase.from('messages').update({ message: text }).eq('id', id);
+      const { error } = await supabase.from('chat_messages').update({ message: text }).eq('id', id);
       if (error) throw error;
       setMessages(prev => prev.map(msg => msg.id === id ? { ...msg, message: text } : msg));
       setEditingMessages(prev => {

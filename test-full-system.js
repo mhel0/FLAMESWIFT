@@ -92,7 +92,7 @@ async function testBackendConnection() {
   try {
     // Test server connection
     try {
-      await axios.get(API_BASE_URL, { timeout: 5000 });
+      await axios.get(`${API_BASE_URL}/api/health`, { timeout: 5000 });
       console.log('✅ Backend server is running');
     } catch (error) {
       console.log('❌ Backend server is not running');

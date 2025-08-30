@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
 import * as Location from 'expo-location';
+import { useState } from 'react';
 import { supabase } from '../../supabaseClient';
 
 export interface LocationData {
@@ -34,7 +34,7 @@ export const useLocation = (orderId?: string) => {
     }
   };
 
-  // Get current location
+  // Get current location with enhanced accuracy
   const getCurrentLocation = async () => {
     try {
       setLoading(true);
@@ -43,9 +43,18 @@ export const useLocation = (orderId?: string) => {
       const hasPermission = await requestPermissions();
       if (!hasPermission) return null;
 
-      const locationData = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
-      });
+      // Try highest accuracy first, fallback to balanced if it fails
+      let locationData;
+      try {
+        locationData = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Highest,
+        });
+      } catch (highAccuracyError) {
+        console.log('High accuracy failed, trying balanced accuracy...');
+        locationData = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+      }
 
       const currentLocation: LocationData = {
         latitude: locationData.coords.latitude,
@@ -55,10 +64,16 @@ export const useLocation = (orderId?: string) => {
         orderId,
       };
 
+      // Validate location accuracy
+      if (locationData.coords.accuracy && locationData.coords.accuracy > 100) {
+        console.warn(`Location accuracy is low: ±${locationData.coords.accuracy}m`);
+      }
+
       setLocation(currentLocation);
       return currentLocation;
     } catch (err) {
-      setError('Failed to get current location');
+      console.error('Location error:', err);
+      setError(`Failed to get current location: ${err instanceof Error ? err.message : 'Unknown error'}`);
       return null;
     } finally {
       setLoading(false);
@@ -150,9 +165,9 @@ export const useLocation = (orderId?: string) => {
 
       const locationSubscription = await Location.watchPositionAsync(
         {
-          accuracy: Location.Accuracy.High,
-          timeInterval: 10000, // Update every 10 seconds
-          distanceInterval: 10, // Update every 10 meters
+          accuracy: Location.Accuracy.Highest,
+          timeInterval: 5000, // Update every 5 seconds for better tracking
+          distanceInterval: 5, // Update every 5 meters for more precise tracking
         },
         (locationData) => {
           const newLocation: LocationData = {

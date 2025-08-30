@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import {
+  Image,
+  Modal,
+  ScrollView,
   StyleSheet,
   Text,
-  View,
-  Image,
-  ScrollView,
   TouchableOpacity,
-  Modal,
+  View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { LocationTracker } from '../Components/LocationTracker';
+import { LocationTracker } from '../../src/components/LocationTracker';
 
 // Sample data (added more to ensure scroll)
 const cardData = [

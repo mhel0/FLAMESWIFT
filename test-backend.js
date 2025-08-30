@@ -10,7 +10,7 @@ async function testBackendConnection() {
     // Test 1: Server health check
     console.log('1. Testing server health...');
     try {
-      const response = await axios.get(`${API_BASE_URL}/health`);
+      const response = await axios.get(`${API_BASE_URL}/api/health`);
       console.log('✅ Server is running and healthy');
       console.log('   Response:', response.data);
     } catch (error) {
@@ -34,7 +34,7 @@ async function testBackendConnection() {
 
     const endpoints = [
       { path: '/api/products', description: 'Products API' },
-      { path: '/api/auth/status', description: 'Auth API' },
+      { path: '/api/auth/login', description: 'Auth API' },
       { path: '/api/orders', description: 'Orders API' }
     ];
 

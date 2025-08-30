@@ -16,7 +16,7 @@ const Profile = () => {
     if (error) {
       alert(error.message);
     } else {
-      router.push('/screen/LoginScreen');
+      router.push('/screen/AuthScreen');
     }
   };
 

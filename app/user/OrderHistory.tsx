@@ -37,16 +37,31 @@ const OrderHistory = () => {
       return;
     }
 
-    const { data, error } = await supabase
+    // Fetch orders with their items
+    const { data: ordersData, error: ordersError } = await supabase
       .from("orders")
-      .select("*")
+      .select(`
+        *,
+        order_items (
+          id,
+          quantity,
+          price,
+          option,
+          product:products (
+            id,
+            name,
+            weight,
+            image_url
+          )
+        )
+      `)
       .eq("user_id", user.id)
-      .order("timestamp", { ascending: false });
+      .order("created_at", { ascending: false });
 
-    if (error) {
-      console.log("Error fetching orders:", error.message);
+    if (ordersError) {
+      console.log("Error fetching orders:", ordersError.message);
     } else {
-      setOrders(data || []);
+      setOrders(ordersData || []);
     }
     setLoading(false);
   };
@@ -103,14 +118,39 @@ const OrderHistory = () => {
       ]}
     >
       <View style={{ flex: 1 }}>
-        <Text style={styles.product}>{item.product_name}</Text>
-        <Text style={styles.details}>Qty: {item.quantity}</Text>
-        <Text style={styles.details}>Total: ₱{item.total_price}</Text>
-        <Text style={styles.details}>Payment: {item.payment_method}</Text>
-        <Text style={styles.details}>Status: {item.status}</Text>
-        <Text style={styles.details}>Address: {item.delivery_address}</Text>
+        <View style={styles.orderHeader}>
+          <Text style={styles.orderId}>Order #{item.id.substring(0, 8)}</Text>
+          <Text style={[styles.statusBadge, getStatusStyle(item.status)]}>
+            {item.status.toUpperCase()}
+          </Text>
+        </View>
+
+        <Text style={styles.totalAmount}>Total: ₱{item.total_amount.toFixed(2)}</Text>
+        <Text style={styles.paymentMethod}>Payment: {item.payment_method.toUpperCase()}</Text>
+
+        {/* Display order items */}
+        {item.order_items && item.order_items.length > 0 && (
+          <View style={styles.itemsContainer}>
+            <Text style={styles.itemsTitle}>Items:</Text>
+            {item.order_items.map((orderItem: any, index: number) => (
+              <View key={index} style={styles.itemRow}>
+                <Text style={styles.itemName}>
+                  {orderItem.product?.name || 'Product'}
+                </Text>
+                <Text style={styles.itemDetails}>
+                  {orderItem.product?.weight || ''} • Qty: {orderItem.quantity} • ₱{(orderItem.price * orderItem.quantity).toLocaleString()}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        <Text style={styles.deliveryAddress}>
+          Delivery: {item.delivery_address}
+        </Text>
+
         <Text style={styles.date}>
-          {new Date(item.timestamp).toLocaleString()}
+          Ordered: {new Date(item.created_at).toLocaleString()}
         </Text>
 
         <TouchableOpacity
@@ -118,7 +158,7 @@ const OrderHistory = () => {
           onPress={() =>
             router.push({
               pathname: "/user/Receipt",
-              params: { orderId: item.id },
+              params: { order_id: item.id },
             })
           }
         >
@@ -131,6 +171,18 @@ const OrderHistory = () => {
       </TouchableOpacity>
     </View>
   );
+
+  const getStatusStyle = (status: string) => {
+    switch (status) {
+      case 'pending': return { backgroundColor: '#FFC107', color: '#000' };
+      case 'confirmed': return { backgroundColor: '#2196F3', color: '#fff' };
+      case 'preparing': return { backgroundColor: '#FF9800', color: '#fff' };
+      case 'out_for_delivery': return { backgroundColor: '#9C27B0', color: '#fff' };
+      case 'delivered': return { backgroundColor: '#4CAF50', color: '#fff' };
+      case 'cancelled': return { backgroundColor: '#F44336', color: '#fff' };
+      default: return { backgroundColor: '#666', color: '#fff' };
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -200,9 +252,29 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
-  product: { fontSize: 18, fontWeight: "600", color: "#000" },
-  details: { fontSize: 14, color: "#333", marginTop: 2 },
-  date: { fontSize: 12, color: "#666", marginTop: 8 },
+  orderHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  orderId: { fontSize: 16, fontWeight: "bold", color: "#333" },
+  statusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    fontSize: 12,
+    fontWeight: "bold",
+  },
+  totalAmount: { fontSize: 16, fontWeight: "bold", color: "#007AFF", marginBottom: 4 },
+  paymentMethod: { fontSize: 14, color: "#666", marginBottom: 8 },
+  itemsContainer: { marginBottom: 8 },
+  itemsTitle: { fontSize: 14, fontWeight: "600", color: "#333", marginBottom: 4 },
+  itemRow: { marginBottom: 4 },
+  itemName: { fontSize: 14, fontWeight: "600", color: "#333" },
+  itemDetails: { fontSize: 12, color: "#666" },
+  deliveryAddress: { fontSize: 14, color: "#666", marginBottom: 4 },
+  date: { fontSize: 12, color: "#999", fontStyle: "italic" },
   receiptButton: {
     marginTop: 8,
     backgroundColor: "#2e86de",

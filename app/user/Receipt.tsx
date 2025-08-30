@@ -4,6 +4,19 @@ import { View, Text, StyleSheet, TouchableOpacity, Image, ScrollView, ActivityIn
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { supabase } from "../../supabaseClient";
 
+interface OrderItem {
+  id: string;
+  quantity: number;
+  price: number;
+  option: string;
+  product: {
+    id: string;
+    name: string;
+    weight: string;
+    image_url?: string;
+  };
+}
+
 interface OrderData {
   id: string;
   total_amount: number;
@@ -15,6 +28,7 @@ interface OrderData {
   user?: {
     full_name: string;
   };
+  order_items?: OrderItem[];
 }
 
 export default function Receipt() {
@@ -45,7 +59,19 @@ export default function Receipt() {
         .from('orders')
         .select(`
           *,
-          user:users(full_name)
+          user:users(full_name),
+          order_items (
+            id,
+            quantity,
+            price,
+            option,
+            product:products (
+              id,
+              name,
+              weight,
+              image_url
+            )
+          )
         `)
         .eq('id', order_id)
         .single();
@@ -88,6 +114,25 @@ export default function Receipt() {
       <Text style={styles.subtitle}>Order ID: #{orderData.id.substring(0, 8)}</Text>
 
       <View style={styles.card}>
+        {/* Order Items */}
+        {orderData.order_items && orderData.order_items.length > 0 && (
+          <View style={styles.itemsSection}>
+            <Text style={styles.sectionTitle}>Order Items</Text>
+            {orderData.order_items.map((item, index) => (
+              <View key={index} style={styles.itemRow}>
+                <View style={styles.itemDetails}>
+                  <Text style={styles.itemName}>{item.product?.name || 'Product'}</Text>
+                  <Text style={styles.itemInfo}>
+                    {item.product?.weight || ''} • {item.option} • Qty: {item.quantity}
+                  </Text>
+                </View>
+                <Text style={styles.itemPrice}>₱{(item.price * item.quantity).toLocaleString()}</Text>
+              </View>
+            ))}
+            <View style={styles.divider} />
+          </View>
+        )}
+
         {/* Order Details */}
         <View style={styles.detailRow}>
           <Text style={styles.label}>Order Status:</Text>
@@ -143,6 +188,7 @@ const styles = StyleSheet.create({
     padding: 20,
     alignItems: "center",
   },
+
   loadingContainer: {
     flex: 1,
     justifyContent: "center",
@@ -184,6 +230,46 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 3,
     elevation: 3,
+  },
+  itemsSection: {
+    marginBottom: 15,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: "bold",
+    color: "#333",
+    marginBottom: 10,
+  },
+  itemRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: "#e9ecef",
+  },
+  itemDetails: {
+    flex: 1,
+  },
+  itemName: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#333",
+  },
+  itemInfo: {
+    fontSize: 12,
+    color: "#666",
+    marginTop: 2,
+  },
+  itemPrice: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#007bff",
+  },
+  divider: {
+    height: 1,
+    backgroundColor: "#e9ecef",
+    marginVertical: 10,
   },
   productImage: {
     width: 120,
